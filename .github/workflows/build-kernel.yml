@@ -1,0 +1,53 @@
+name: build-kernel
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - name: 腾出磁盘空间
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL || true
+          df -h /
+
+      - name: 安装编译依赖
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev \
+            gcc-aarch64-linux-gnu build-essential
+
+      - name: 拉取内核源码
+        run: |
+          git clone --depth=1 -b lineage-22.2 \
+            https://github.com/findx-dev/android_kernel_oppo_sdm845.git kernel
+
+      - name: 配置内核
+        working-directory: kernel
+        run: |
+          export ARCH=arm64
+          export CROSS_COMPILE=aarch64-linux-gnu-
+          make O=out ARCH=arm64 vendor/sdm845-perf_defconfig
+          scripts/kconfig/merge_config.sh -O out out/.config \
+            arch/arm64/configs/vendor/oplus/sdm845-common.config \
+            arch/arm64/configs/vendor/oplus/findx.config
+          scripts/config --file out/.config -d CONFIG_WERROR || true
+          make O=out ARCH=arm64 olddefconfig
+
+      - name: 编译 Image.gz-dtb
+        working-directory: kernel
+        run: |
+          make O=out ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
+            KCFLAGS="-Wno-error" -j$(nproc) Image.gz-dtb
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: findx-kernel
+          path: |
+            kernel/out/arch/arm64/boot/Image.gz-dtb
+            kernel/out/arch/arm64/boot/Image.gz
+            kernel/out/arch/arm64/boot/dts/qcom/*.dtb
+          if-no-files-found: warn
