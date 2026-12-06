@@ -60,19 +60,45 @@ fastboot flash dtbo dtbo.img
 fastboot flash boot boot.img
 fastboot reboot
 ```
+## 已知坑
 
-## 已知坑（血泪版）
+**1. cpio 布局不能重建**
 
-1. **cpio 布局不能重建**：ramdisk 里新增/删除任何条目都可能导致 bootloader 后立即挂死。唯一稳定做法是保留原厂条目、把 `init` 改名 `realinit`、在最前面插入新的 `init`。
-2. **这台内核没有 devtmpfs**，`/dev/block/*` 节点必须在 init 里自己 `mknod`；而且 UFS 是**动态主设备号 259**，不能写死 8。
-3. **`mknod` 模式位**：字符设备用 `020600`，块设备用 `060600`（写成 060600 建字符设备会得到 ENOENT）。
-4. **`/dev/kmsg` 打不开**（无 devtmpfs）→ 改 `mount proc` + 读 `/proc/kmsg`，或直接把日志写裸分区 `/dev/frp`(8:5)。
-5. **panic 会吞掉块设备脏页** → 每写一条日志都要 `fsync`。
-6. **dtbo 分区放的是 overlay**，base dtb 追加在内核尾部（`Image.gz-dtb`）；把 base dtb 当 overlay 塞进 dtbo 必死。
-7. **失败后自动进 fastboot**：往 `/dev/misc` 写 32 字节 BCB `bootonce-bootloader`，比手动按键可靠。
-8. `fastboot fetch logdump` 在这台 ABL 上不支持，拿不到任何分区内容。
-9. OPPO ABL 在某次 boot 失败后会自动回落到 `bootbak`（上一次能启动的内核）。
+ramdisk 里新增或删除任何条目，都可能导致 bootloader 之后立即挂死。唯一稳定做法是：保留原厂条目一个不动，把 init 改名成 realinit，再在最前面插入新的 init。
 
-## 状态
+**2. 内核没有 devtmpfs**
+
+/dev/block/* 节点必须在 init 里自己 mknod。而且 UFS 是动态主设备号 259，不能写死成 8。
+
+**3. mknod 的模式位别写错**
+
+字符设备是 020600，块设备是 060600。把字符设备写成 060600，open 会返回 ENOENT（看起来像"设备不存在"，其实是类型错了）。
+
+**4. /dev/kmsg 打不开**
+
+没有 devtmpfs 时该节点不可用。改用下面两种方式之一：
+
+    mount proc /proc && cat /proc/kmsg
+    dd if=/dev/kmsg of=/dev/block/by-name/frp
+
+**5. panic 会吞掉块设备脏页**
+
+日志写完不 fsync，内核一 panic 就全丢；每条日志之后都要 fsync。
+
+**6. dtbo 分区里放的是 overlay**
+
+base dtb 是追加在内核尾部的（所以产物叫 Image.gz-dtb），dtbo 分区只放 overlay。把 base dtb 塞进 dtbo 分区，等于让 LK 把两张完整表叠加，必死。
+
+**7. 失败后要能自动进 fastboot**
+
+往 /dev/misc 写 32 字节 BCB，内容是 bootonce-bootloader，比手动按音量键可靠得多。
+
+**8. fastboot fetch 不可用**
+
+这台 ABL 不支持 fastboot fetch logdump，拿不到任何分区内容。
+
+**9. ABL 会自动回落到 bootbak**
+
+某次 boot 失败后，OPPO ABL 会启上一次能启动的内核，所以"没刷机却自己变回 ColorOS 11"是正常现象。
 
 见 [docs/STATUS.md](docs/STATUS.md)。
