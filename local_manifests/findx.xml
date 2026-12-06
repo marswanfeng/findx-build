@@ -1,0 +1,9 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <project name="findx-dev/android_device_oppo_findx"
+           path="device/oppo/findx" remote="github" revision="lineage-22.2" />
+  <project name="findx-dev/android_kernel_oppo_sdm845"
+           path="kernel/oppo/sdm845" remote="github" revision="lineage-22.2" />
+  <project name="findx-dev/proprietary_vendor_oppo_findx"
+           path="vendor/oppo/findx" remote="github" revision="lineage-22.2" />
+</manifest>
